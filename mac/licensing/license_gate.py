@@ -42,12 +42,23 @@ _PREFIX = "ASTRO"
 
 
 def app_version() -> str:
-    """The short version people see ("v0.1"). Set by the owner in display_version.txt (shipped next to this file)."""
+    """The short version people see ("v1.1.2 (24 Dec 2026)"). The number comes from display_version.txt; the date is read
+    out of the long internal version.txt (1.YYYY.MMDD.count), one folder up from this file in a built copy."""
     try:
-        text = (HERE / "display_version.txt").read_text(encoding="utf-8").strip()
-        return "v" + text.lstrip("vV") if text else ""
+        short = (HERE / "display_version.txt").read_text(encoding="utf-8").strip()
     except OSError:
+        short = ""
+    if not short:
         return ""
+    date_str = ""
+    try:
+        parts = (HERE.parent / "version.txt").read_text(encoding="utf-8").strip().split(".")
+        if len(parts) >= 3:
+            date_str = dt.datetime.strptime(parts[1] + parts[2], "%Y%m%d").strftime("%d %b %Y")
+    except (OSError, ValueError):
+        pass
+    v = "v" + short.lstrip("vV")
+    return f"{v} ({date_str})" if date_str else v
 
 
 # ---------------------------------------------------------------- machine identity
@@ -301,30 +312,49 @@ def render_blocked(ent: Entitlement, what: str) -> bytes:
 def _injection(ent: Entitlement) -> bytes:
     """Added to every page: hides tiles/links of apps that are not in the plan and shows a small plan badge."""
     blocked = [p for k, _l, p in plans.APPS if k not in ent.apps]
-    if not ent.admin_panel:
-        blocked.append("/admin")
+    blocked.append("/admin")
+    blocked += _DESKTOP_HIDDEN_PATHS   # web sign-up / billing pages: not meaningful in the installed, licensed app
     days = ent.days_left()
     badge = ent.plan_label + (f" · {app_version()}" if app_version() else "")
     if days is not None and (ent.plan == "trial" or days <= 30):
         badge += f" · {max(days, 0)} day{'s' if days != 1 else ''} left"
-    # No sign-in in the desktop program: the "admin v" account menu (Profile / Logout) and the new-sign-ups bell are hidden;
-    # a plain Admin link takes their place when the key includes the Admin panel.
-    admin_link = ""
-    if ent.admin_panel:
-        admin_link = ("<script>(function(){var a=document.querySelector('header .account');if(!a)return;"
-                      "var l=document.createElement('a');l.href='/admin';l.textContent='Admin';l.className='btn secondary';"
-                      "l.style.cssText='padding:0.3rem 0.8rem;margin-left:0.4rem;';a.appendChild(l);})();</script>")
+    # No sign-in in the desktop program: the account menu (Profile / Logout) and the new-sign-ups bell are hidden.
+    # The Admin panel is not shipped in the desktop app (empty routers), so no Admin link is added and any /admin link is hidden.
     hide_login = ("<style>a[href=\"/login\"],a[href=\"/signup\"],a[href=\"/forgot-password\"],form[action=\"/logout\"],"
-                  "#account-dropdown,#new-signups-dropdown{display:none!important}</style>" + admin_link)
+                  "#account-dropdown,#new-signups-dropdown{display:none!important}</style>")
     script = ""
     if blocked:
         script = ("<script>(function(){var b=" + json.dumps(blocked) + ";document.querySelectorAll('a[href]').forEach(function(a){"
                   "var h=a.getAttribute('href')||'';if(b.some(function(p){return h===p||h.indexOf(p+'/')===0||h.indexOf(p+'?')===0;})){"
                   "var t=a.closest('.tile')||a.closest('li')||a;t.style.display='none';}});})();</script>")
-    pill = ('<a href="/__license" style="position:fixed;left:10px;bottom:8px;z-index:9998;font:600 12px/1 \'Segoe UI\',sans-serif;'
-            'background:#8a4b14;color:#fff;border-radius:999px;padding:5px 11px;text-decoration:none;opacity:.85" '
+    pill = ('<a href="/__license" id="ar-license-pill" style="font:600 12px/1 \'Segoe UI\',sans-serif;'
+            'background:#8a4b14;color:#fff;border-radius:999px;padding:5px 11px;text-decoration:none;'
+            'white-space:nowrap;opacity:.85" '
             f'title="Your license">{html.escape(badge)}</a>')
-    return (hide_login + pill + script).encode("utf-8")
+    update_widget = (
+        '<span id="ar-update-chk" style="font:600 12px/1 \'Segoe UI\',sans-serif;color:#8a4b14;background:#fff;'
+        'border:1px solid #8a4b1455;border-radius:999px;padding:5px 11px;white-space:nowrap;opacity:.9;'
+        'cursor:pointer;display:none" '
+        'onclick="arCheckUpdate(this)">Check for Update</span>'
+        '<script>(function(){'
+        'var pill=document.getElementById("ar-license-pill");'
+        'var chk=document.getElementById("ar-update-chk");'
+        'var acc=document.querySelector("header.topbar .account");'
+        'if(acc){acc.insertBefore(chk,acc.firstChild);acc.insertBefore(pill,acc.firstChild);}'
+        'function reveal(){if(window.pywebview&&window.pywebview.api&&window.pywebview.api.check_update){chk.style.display="inline-block";}}'
+        'reveal();'
+        'window.addEventListener("pywebviewready",reveal);'
+        'window.arCheckUpdate=function(e){'
+        'e.textContent="Checking for update...";'
+        'window.pywebview.api.check_update().then(function(r){'
+        'if(r.status==="none"){e.textContent="Check for Update (No New Version Available)";}'
+        'else if(r.status==="available"||r.status==="declined"){e.textContent="Check for Update ("+r.version+" available)";}'
+        'else{e.textContent="Check for Update (could not check)";}'
+        '}).catch(function(){e.textContent="Check for Update (could not check)";});'
+        '};'
+        '})();</script>'
+    )
+    return (hide_login + pill + update_widget + script).encode("utf-8")
 
 
 # ---------------------------------------------------------------- feature permissions + automatic local sign-in
@@ -370,6 +400,7 @@ def install_runtime_patches() -> None:
 
 _LOCAL_ACCOUNT = "admin"
 _NO_LOGIN_PAGES = ("/login", "/signup", "/forgot-password", "/approval-status")
+_DESKTOP_HIDDEN_PATHS = ("/pricing", "/help")
 
 
 def _session_cookie(headers) -> str:
@@ -429,11 +460,14 @@ class LicenseGate:
         if path in _NO_LOGIN_PAGES or path.startswith(("/signup/", "/forgot-password/")) or path == "/logout":
             await self._send(send, 303, b"", [(b"location", b"/")])
             return
+        if path.startswith(_DESKTOP_HIDDEN_PATHS):
+            await self._blocked(scope, send, ent, "This page")
+            return
         key = plans.app_for_path(path)
         if key and key not in ent.apps:
             await self._blocked(scope, send, ent, plans.APP_LABEL.get(key, key))
             return
-        if plans.is_admin_path(path) and not ent.admin_panel:
+        if plans.is_admin_path(path):
             await self._blocked(scope, send, ent, "The Admin panel")
             return
         scope = dict(scope)

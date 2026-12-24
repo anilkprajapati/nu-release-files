@@ -51,6 +51,23 @@ def git_bytes(source: Path, *args: str) -> bytes:
 
 
 # ---------------------------------------------------------------- app source
+# site-administration routers: the desktop app ships them as empty routers, so their code never leaves the owner
+ADMIN_ROUTERS = ("admin", "ledger_admin", "landing_admin", "pricing_admin", "dictionary_admin")
+
+
+ADMIN_DIRS = ("templates/admin", "tests")
+
+
+def strip_admin(app: Path) -> None:
+    for rel in ADMIN_DIRS:                     # admin page templates, and tests (they exercise the admin code)
+        shutil.rmtree(app / rel, ignore_errors=True)
+    for name in ADMIN_ROUTERS:
+        f = app / "routers" / f"{name}.py"
+        if not f.is_file():
+            raise SystemExit(f"admin router to strip is missing: {f}")
+        f.write_text("from fastapi import APIRouter\nrouter = APIRouter()\n", encoding="utf-8")
+
+
 def stage_app(source: Path, app: Path, places: Path | None, data_files: bool = True) -> None:
     say("copying the application source ...")
     data = git_bytes(source, "archive", "--format=tar", "HEAD")
@@ -228,6 +245,7 @@ def build_update_only(args) -> Path:
     upd_root.mkdir(parents=True)
     OUT.mkdir(exist_ok=True)
     stage_app(source, upd_root / "app", None, data_files=False)
+    strip_admin(upd_root / "app")
     apps = stage_licensing(upd_root / "licensing", source, args.repo)
     say("apps found: " + ", ".join(a["key"] for a in apps))
     (upd_root / "version.txt").write_text(args.version, encoding="utf-8")
@@ -249,6 +267,7 @@ def build(args) -> None:
     res.mkdir(parents=True)
 
     stage_app(source, res / "app", Path(args.places) if args.places else None)
+    strip_admin(res / "app")
     stage_python(res / "python", arch)
     install_packages(res / "python", source)
 
@@ -299,7 +318,7 @@ if __name__ == "__main__":
     ap.add_argument("--places", help="places.db to ship")
     ap.add_argument("--version", help="default: automatic (source commit count + mac/revision.txt)")
     ap.add_argument("--update-only", action="store_true", help="only the small code update zip (fast), no .dmg")
-    ap.add_argument("--repo", default="anilkprajapati/astrology-software-update")
+    ap.add_argument("--repo", default="anilkprajapati/nu-release-files")
     ap.add_argument("--arch", choices=["arm64", "x86_64"])
     parsed = ap.parse_args()
     parsed.version = parsed.version or auto_version(Path(parsed.source).resolve())

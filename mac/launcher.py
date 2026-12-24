@@ -112,6 +112,12 @@ def sync_tree(src: Path, dst: Path) -> None:
         shutil.copy2(path, target)
 
 
+def remove_admin_leftovers() -> None:
+    """Older installs still hold the admin pages: copying a new version over them never deletes files."""
+    for rel in ("templates/admin", "tests"):
+        shutil.rmtree(APP_DIR / rel, ignore_errors=True)
+
+
 def prepare_runtime(progress=None) -> None:
     """Brings the working copy up to the bundle's version (first run, or after the app was replaced by a newer one)."""
     if version_of(BUNDLE) <= version_of(RUNTIME) and APP_DIR.exists():
@@ -120,6 +126,7 @@ def prepare_runtime(progress=None) -> None:
         progress("Preparing Astro Rishi (first start takes a minute)...")
     APP_DIR.mkdir(parents=True, exist_ok=True)
     sync_tree(BUNDLE / "app", APP_DIR)
+    remove_admin_leftovers()
     LIC_DIR.mkdir(parents=True, exist_ok=True)
     for f in (BUNDLE / "licensing").iterdir():
         if f.is_file():
@@ -238,6 +245,7 @@ def offer_update(info: dict, window) -> bool:
     with zipfile.ZipFile(path) as z:
         z.extractall(work)
     sync_tree(work / "app", APP_DIR)
+    remove_admin_leftovers()
     for f in (work / "licensing").iterdir():
         if f.is_file():
             shutil.copy2(f, LIC_DIR / f.name)
@@ -247,13 +255,36 @@ def offer_update(info: dict, window) -> bool:
     return True
 
 
+class Api:
+    """Called by the page's "Check for Update" button (window.pywebview.api)."""
+
+    def __init__(self, box: dict):
+        self._box = box
+
+    def check_update(self) -> dict:
+        try:
+            import updater
+            info = updater.find_update()
+            if not info:
+                return {"status": "none"}
+            window = self._box["window"]
+            if not offer_update(info, window):
+                return {"status": "declined", "version": info["version"]}
+            self._box["restart"] = True
+            threading.Timer(0.5, window.destroy).start()
+            return {"status": "available", "version": info["version"]}
+        except Exception:                                   # noqa: BLE001
+            return {"status": "error"}
+
+
 def run_in_window(existing_port: int | None) -> None:
     import webview
     WEBVIEW_DIR.mkdir(parents=True, exist_ok=True)
     webview.settings["ALLOW_DOWNLOADS"] = True
-    window = webview.create_window(TITLE, html=SPLASH, width=1366, height=860, min_size=(900, 600), text_select=True, maximized=True)
-    window.events.loaded += lambda: _safe_eval(window, PAGE_SHIM)
     box: dict = {"proc": None, "restart": False}
+    window = webview.create_window(TITLE, js_api=Api(box), html=SPLASH, width=1366, height=860, min_size=(900, 600), text_select=True, maximized=True)
+    window.events.loaded += lambda: _safe_eval(window, PAGE_SHIM)
+    box["window"] = window
 
     def boot() -> None:
         try:

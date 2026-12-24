@@ -27,7 +27,7 @@ KEYS = HERE / "keys"
 PRIVATE = KEYS / "update_private.pem"
 PUBLIC = HERE / "licensing" / "update_public.pem"
 TOKEN = KEYS / "github_token.txt"
-REPO = "anilkprajapati/astrology-software-update"
+REPO = "anilkprajapati/nu-release-files"
 
 
 def setup() -> None:
