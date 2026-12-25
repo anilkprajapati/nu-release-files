@@ -62,7 +62,7 @@ def find_update(timeout: float = 6.0) -> dict | None:
         base = cfg.get("api_base") or "https://api.github.com"
         if sys.platform == "darwin":
             # Mac updates are pre-releases tagged mac-v<version> holding AstroRishi-Mac-Update-<version>.zip (+ .sig)
-            releases = json.loads(_get(f"{base}/repos/{repo}/releases?per_page=30", timeout))
+            releases = json.loads(_get(f"{base}/repos/{repo}/releases?per_page=100", timeout))
             tagged = [r for r in releases if str(r.get("tag_name", "")).startswith("mac-v")]
             if not tagged:
                 return None

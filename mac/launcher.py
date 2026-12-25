@@ -51,7 +51,7 @@ def message(text: str, title: str = TITLE, buttons: tuple = ("OK",)) -> str:
     btn = ", ".join(f'"{_osa(b)}"' for b in buttons)
     script = (f'display dialog "{_osa(text)}" with title "{_osa(title)}" buttons {{{btn}}} '
               f'default button "{_osa(buttons[-1])}"')
-    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    r = subprocess.run(["osascript", "-e", "activate", "-e", script], capture_output=True, text=True)
     return r.stdout.split("button returned:")[-1].strip() if r.returncode == 0 else ""
 
 
@@ -224,6 +224,12 @@ def _safe_eval(window, script: str) -> None:
         pass
 
 
+def _show_progress(window, text: str) -> None:
+    """Progress text on the splash screen, or on the header's "Check for Update" button."""
+    _safe_eval(window, f"if(window.setMsg)setMsg('{text}');"
+                       f"var e=document.getElementById('ar-update-chk');if(e)e.textContent='{text}';")
+
+
 # ---------------------------------------------------------------- updates (code only; new Python packages need a new .dmg)
 def offer_update(info: dict, window) -> bool:
     """Asks, downloads (signature-checked) and applies a code update. True = applied, the program must restart."""
@@ -233,13 +239,13 @@ def offer_update(info: dict, window) -> bool:
                 + (notes + "\n\n" if notes else "") + "Install it now? The program restarts by itself.")
     if message(question, "Astro Rishi update", ("Later", "Install now")) != "Install now":
         return False
-    _safe_eval(window, "setMsg('Downloading the update...')")
-    path = updater.download(info, lambda d, t: _safe_eval(
-        window, f"setMsg('Downloading the update... {d / 1048576:.0f} MB')"))
+    _show_progress(window, "Downloading the update...")
+    path = updater.download(info, lambda d, t: _show_progress(
+        window, f"Downloading the update... {d / 1048576:.0f} of {t / 1048576:.0f} MB"))
     if not path:
         message("The update could not be downloaded or did not pass the security check.\n\nAstro Rishi will start normally.")
         return False
-    _safe_eval(window, "setMsg('Installing the update...')")
+    _show_progress(window, "Installing the update...")
     work = DATA_DIR / "update_work"
     shutil.rmtree(work, ignore_errors=True)
     with zipfile.ZipFile(path) as z:
