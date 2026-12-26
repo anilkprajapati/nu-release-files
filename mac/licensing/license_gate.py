@@ -355,7 +355,22 @@ def _injection(ent: Entitlement) -> bytes:
         '};'
         '})();</script>'
     )
-    return (hide_login + pill + update_widget + script).encode("utf-8")
+    # "Your own AI key" lives on the Profile page; with the account menu hidden, this header button is the way there.
+    # The sign-in cards on that page (password, devices, delete account) mean nothing here and are hidden.
+    ai_key = (
+        '<style>.card:has(form[action="/profile/password"]),.card:has(form[action^="/profile/sessions"]),'
+        '.card:has(form[action="/profile/delete"]){display:none!important}</style>'
+        '<a href="/profile#ai-key" id="ar-ai-key" style="font:600 12px/1 sans-serif;color:#8a4b14;background:#fff;'
+        'border:1px solid #8a4b1455;border-radius:999px;padding:5px 11px;text-decoration:none;white-space:nowrap">AI Key</a>'
+        '<script>(function(){'
+        'var key=document.getElementById("ar-ai-key");'
+        'var acc=document.querySelector("header.topbar .account");'
+        'if(acc){acc.insertBefore(key,acc.firstChild);}'
+        'var form=document.querySelector(\'form[action="/profile/ai-key"]\');'
+        'if(form&&location.hash==="#ai-key"){form.closest(".card").scrollIntoView();}'
+        '})();</script>'
+    )
+    return (hide_login + pill + update_widget + ai_key + script).encode("utf-8")
 
 
 # ---------------------------------------------------------------- feature permissions + automatic local sign-in
@@ -472,6 +487,8 @@ class LicenseGate:
             await self._blocked(scope, send, ent, "The Admin panel")
             return
         scope = dict(scope)
+        # tells the app it runs as the desktop program (the app then offers "Your own AI key")
+        scope["state"] = {**scope.get("state", {}), "is_desktop_app": True}
         set_cookie = _ensure_local_session(scope)
         if set_cookie:
             inner_send = send
