@@ -349,7 +349,7 @@ def _injection(ent: Entitlement) -> bytes:
         'e.textContent="Checking for update...";'
         'window.pywebview.api.check_update().then(function(r){window.arBusy=false;'
         'if(r.status==="none"){e.textContent="Check for Update (No New Version Available)";}'
-        'else if(r.status==="available"||r.status==="declined"){e.textContent="Check for Update ("+r.version+" available)";}'
+        'else if(r.status==="available"||r.status==="declined"){e.textContent="Check for Update (new version available)";}'
         'else{e.textContent="Check for Update (could not check)";}'
         '}).catch(function(){window.arBusy=false;e.textContent="Check for Update (could not check)";});'
         '};'

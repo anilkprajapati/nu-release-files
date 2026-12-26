@@ -235,7 +235,7 @@ def offer_update(info: dict, window) -> bool:
     """Asks, downloads (signature-checked) and applies a code update. True = applied, the program must restart."""
     import updater
     notes = (info.get("notes") or "").strip()[:500]
-    question = (f"Astro Rishi {info['version']} is available (you have {updater.installed_version()}).\n\n"
+    question = ("A new version of Astro Rishi is available.\n\n"
                 + (notes + "\n\n" if notes else "") + "Install it now? The program restarts by itself.")
     if message(question, "Astro Rishi update", ("Later", "Install now")) != "Install now":
         return False

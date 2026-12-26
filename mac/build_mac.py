@@ -222,6 +222,9 @@ def stage_licensing(lic: Path, source: Path, repo: str) -> list:
             for m, v in ns["PERMISSION_TREE"].items()}
     (lic / "permission_tree.json").write_text(json.dumps(tree, indent=1), encoding="utf-8")
     (lic / "update_config.json").write_text(json.dumps({"repo": repo}), encoding="utf-8")
+    shared = ROOT / "display_version.txt"            # the number people see, the same on Windows and Mac
+    if shared.is_file():
+        shutil.copy2(shared, lic / "display_version.txt")
     return apps
 
 
