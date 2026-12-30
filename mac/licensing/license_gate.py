@@ -321,7 +321,7 @@ def _injection(ent: Entitlement) -> bytes:
     # No sign-in in the desktop program: the account menu (Profile / Logout) and the new-sign-ups bell are hidden.
     # The Admin panel is not shipped in the desktop app (empty routers), so no Admin link is added and any /admin link is hidden.
     hide_login = ("<style>a[href=\"/login\"],a[href=\"/signup\"],a[href=\"/forgot-password\"],form[action=\"/logout\"],"
-                  "#account-dropdown,#new-signups-dropdown,#new-payments-dropdown{display:none!important}</style>")
+                  "#account-dropdown,#new-signups-dropdown,#new-payments-dropdown,.install-app-btn{display:none!important}</style>")
     script = ""
     if blocked:
         script = ("<script>(function(){var b=" + json.dumps(blocked) + ";document.querySelectorAll('a[href]').forEach(function(a){"
